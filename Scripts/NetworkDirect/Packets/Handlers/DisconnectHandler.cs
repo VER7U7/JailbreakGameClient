@@ -20,6 +20,7 @@ namespace NetworkDirect.Handlers
         {   
             IncomingDisconnectPacket disconnectPacket = data as IncomingDisconnectPacket;
             Debug.Log("Disconnected from the server by reason: " + disconnectPacket.Reason);
+            PlayStateDirector.Instance().disconnectReason = disconnectPacket.Reason;
             PlayStateDirector.Instance().gameState = GameStateMachine.Disconnected;
             _manager.CloseConnection();
         }

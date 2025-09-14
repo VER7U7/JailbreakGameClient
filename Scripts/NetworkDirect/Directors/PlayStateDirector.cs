@@ -19,6 +19,7 @@ namespace NetworkDirect.Directors
         [FormerlySerializedAs("GameState")] 
         public short playerId;
         public GameStateMachine gameState = GameStateMachine.Connecting;
+        public DisconnectReason disconnectReason;
         public short playerTeamID = 0;
         
         private static PlayStateDirector _instance;

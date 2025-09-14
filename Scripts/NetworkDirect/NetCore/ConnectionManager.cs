@@ -45,12 +45,6 @@ namespace NetworkDirect
         void Awake()
         {
             Debug.Log("[ConnectionManager] Initialize game version: " + GlobalConstants.GameVersionText);
-            
-            GamePacketsQueue = new BlockingCollection<NetworkPacket>();
-            if (networkEngine != null)
-            {
-                networkDispatcher.SetIncomingPacketsQueue(GamePacketsQueue);
-            }
         }
 
         void Start()
@@ -98,11 +92,20 @@ namespace NetworkDirect
         public void StartHandshakeProcess()
         {
             if (isRunningHandshake) return;
+            
+            GamePacketsQueue = new BlockingCollection<NetworkPacket>();
+            if (networkEngine != null)
+            {
+                networkDispatcher.SetIncomingPacketsQueue(GamePacketsQueue);
+            }
 
             UnityMainThreadDispatcher.Instance().Enqueue(() =>
             {
                 PlayStateDirector.Instance().gameState = GameStateMachine.Connecting;
             });
+
+            networkEngine.InitializeUDP();
+            
             SetConnectionState(ConnectionState.Connecting);
             isRunningHandshake = true;
             isRunning = true;

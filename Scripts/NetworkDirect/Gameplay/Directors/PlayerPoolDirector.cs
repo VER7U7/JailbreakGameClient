@@ -22,7 +22,7 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Directors
             newPlayer.transform.position = player.position;
             newPlayer.transform.rotation = player.rotation;
             NetPlayer netPlayer = newPlayer.AddComponent<NetPlayer>();
-            netPlayer.info = player;
+            netPlayer.HandleNewState(player);
             
             players[player.playerId] = netPlayer;
         }
@@ -51,7 +51,7 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Directors
             if (netPlayer == null)
                 return;
             
-            netPlayer.info.CopyFrom(player);
+            netPlayer.HandleNewState(player);
             netPlayer.transform.position = player.position;
             netPlayer.transform.rotation = player.rotation;
             if (netPlayer.rigidbody != null)

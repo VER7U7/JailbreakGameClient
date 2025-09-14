@@ -56,7 +56,7 @@ public class NetworkEngine : MonoBehaviour
         CloseUDP();
     }
 
-    private void InitializeUDP()
+    public void InitializeUDP()
     {
         if (isRunning) return;
 

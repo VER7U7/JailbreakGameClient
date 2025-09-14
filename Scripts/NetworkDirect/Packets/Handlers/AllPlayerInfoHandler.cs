@@ -8,6 +8,7 @@ namespace NetworkDirect.Handlers
     {
         [SerializeField] private PlayerPoolDirector playersPool;
         [SerializeField] private long packetCounter;
+        [SerializeField] private int lastTickId;
         
         private void Start()
         {
@@ -22,6 +23,7 @@ namespace NetworkDirect.Handlers
         {
             IncomingAllPlayersInfoPacket packet = data as IncomingAllPlayersInfoPacket;
             if (packet == null) return;
+            if (lastTickId > packet.TickID) return;
 
             for (int i = 0; i < packet.Count; i++)
             {
@@ -29,6 +31,7 @@ namespace NetworkDirect.Handlers
                     playersPool.SyncPlayer(player);
             }
             
+            lastTickId = packet.TickID;
             packetCounter++;
         }
     }

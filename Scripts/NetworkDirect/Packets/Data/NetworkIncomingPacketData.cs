@@ -217,6 +217,7 @@ namespace NetworkDirect
     public class IncomingAllPlayersInfoPacket : IncomingPacketData
     {
         public int Count { get; private set; }
+        public int TickID { get; private set; }
         public NetPlayerInfo[] Players { get; private set; } = new NetPlayerInfo[NetworkConstants.SERVER_MAX_PLAYERS];
         
         public IncomingAllPlayersInfoPacket() : base(IncomingPacketType.AllPlayersInfo)
@@ -226,7 +227,8 @@ namespace NetworkDirect
         {
             NetworkUtils.SemiBinaryReader(payloadData, (br) =>
             {
-                Count = 0;
+                Count = 0; 
+                TickID = br.ReadInt32();
                 
                 short playerCount = br.ReadInt16();
                 if (playerCount <= 0)
