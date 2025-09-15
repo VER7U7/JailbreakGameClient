@@ -26,14 +26,15 @@ namespace NetworkDirect.Handlers
             {
                 try
                 {
-                    NetworkHandler handlerPrototype = Activator.CreateInstance(handlerType) as NetworkHandler;
+                    NetworkHandler handlerPrototype = null;
                     GameObject handlerListener = GameObject.Find("HandlerListener");
                     if (handlerListener.GetComponent(handlerType) == null)
                     {
-                        handlerListener.AddComponent(handlerType);
+                        handlerPrototype = handlerListener.AddComponent(handlerType) as NetworkHandler;
                     }
-                    NetworkDispatcher.RegisterPacketHandler(handlerPrototype.Type, (handlerListener.GetComponent(handlerType) as NetworkHandler).OnHandle);
-
+                    if (handlerPrototype == null) continue;
+                    
+                    NetworkDispatcher.RegisterPacketHandler(handlerPrototype.Type, (handlerPrototype).OnHandle);
                 }
                 catch (Exception e)
                 {

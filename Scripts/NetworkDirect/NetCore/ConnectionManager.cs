@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Concurrent;
 using System.Threading;
 using DefaultNamespace;
@@ -35,7 +36,7 @@ namespace NetworkDirect
         public BlockingCollection<NetworkPacket> GamePacketsQueue { get; private set; }
 
         private Thread processHandshakeThread;
-        private bool isRunningHandshake = false;
+        private volatile bool isRunningHandshake = false;
         public bool isRunning { get; private set; } = false;
 
         public static event Action OnConnected;
@@ -92,12 +93,15 @@ namespace NetworkDirect
         public void StartHandshakeProcess()
         {
             if (isRunningHandshake) return;
+
+            if (GamePacketsQueue != null && !GamePacketsQueue.IsAddingCompleted)
+            {
+                GamePacketsQueue.CompleteAdding();
+                networkDispatcher.StopProcessing();
+            }
             
             GamePacketsQueue = new BlockingCollection<NetworkPacket>();
-            if (networkEngine != null)
-            {
-                networkDispatcher.SetIncomingPacketsQueue(GamePacketsQueue);
-            }
+            networkDispatcher.SetIncomingPacketsQueue(GamePacketsQueue);
 
             UnityMainThreadDispatcher.Instance().Enqueue(() =>
             {
@@ -105,7 +109,12 @@ namespace NetworkDirect
             });
 
             networkEngine.InitializeUDP();
-            
+            StartCoroutine(DelayedStartHandshake());
+        }
+
+        IEnumerator DelayedStartHandshake()
+        {
+            yield return new WaitForSeconds(1f); 
             SetConnectionState(ConnectionState.Connecting);
             isRunningHandshake = true;
             isRunning = true;
@@ -114,7 +123,7 @@ namespace NetworkDirect
             processHandshakeThread.Start();
 
             SendOutgoingPacket(new OutgoingNewConnectionPacket(GlobalConstants.GameVersion));
-            Debug.Log("[Connection Manager] Handshake process started]");
+            Debug.Log("[Connection Manager] Handshake process started");
         }
 
         private void ProcessConnectionPackets()
@@ -270,17 +279,16 @@ namespace NetworkDirect
         {
             if (!isRunning)
                 return;
-            
-            GamePacketsQueue.CompleteAdding(); 
-            networkDispatcher?.StopProcessing(); 
-            networkEngine?.CloseUDP(); 
+
+            networkEngine?.CloseUDP();
+            GamePacketsQueue.CompleteAdding();
+            networkDispatcher?.StopProcessing();
             StopHandshakeProcess(); 
             while(GamePacketsQueue.Count > 0)
             {
                 NetworkDirect.NetworkPacket p;
                 GamePacketsQueue.TryTake(out p);
             }
-            GamePacketsQueue.Dispose();
             isRunning = false;
             SetConnectionState(ConnectionState.Disconnected, "Соединение закрыто");
         }

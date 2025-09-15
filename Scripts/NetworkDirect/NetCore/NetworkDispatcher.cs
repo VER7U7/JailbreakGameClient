@@ -12,7 +12,8 @@ namespace NetworkDirect
         private BlockingCollection<NetworkPacket> _incomingGamePacketsQueue;
 
         private Thread processThread;
-        private bool isProcessing;
+        private volatile bool isProcessing;
+        private CancellationTokenSource cts;
 
         private static Dictionary<IncomingPacketType, Action<IncomingPacketData>> packetHandlers = new Dictionary<IncomingPacketType, Action<IncomingPacketData>>();
         
@@ -30,8 +31,9 @@ namespace NetworkDirect
                 return;
             }
 
+            cts = new CancellationTokenSource();
             isProcessing = true;
-            processThread = new Thread(ProcessGamePackets);
+            processThread = new Thread(() => ProcessGamePackets(cts.Token));
             processThread.IsBackground = true;
             processThread.Start();
             Debug.Log("[NetworkDispatcher] thread processing game packets is started.");
@@ -58,22 +60,25 @@ namespace NetworkDirect
             return handler;
         }
 
-        private void ProcessGamePackets()
+        private void ProcessGamePackets(CancellationToken token)
         {
             try
             {
-                foreach (var receivedNetworkPacket in _incomingGamePacketsQueue.GetConsumingEnumerable())
+                //                foreach (var receivedNetworkPacket in _incomingGamePacketsQueue.GetConsumingEnumerable())
+                while (!token.IsCancellationRequested &&
+                       _incomingGamePacketsQueue.TryTake(out var receivedNetworkPacket, Timeout.Infinite, token))
                 {
                     IncomingPacketData parsedPayload =
-                        PacketFactory.GetDeserializedPacket((IncomingPacketType)receivedNetworkPacket.PacketID, receivedNetworkPacket.Data);
-                    
+                        PacketFactory.GetDeserializedPacket((IncomingPacketType)receivedNetworkPacket.PacketID,
+                            receivedNetworkPacket.Data);
+
                     if (parsedPayload == null)
                     {
                         Debug.LogWarning(
                             $"[NetworkDispatcher] Не удалось десериализовать payload игрового пакета (ID: {receivedNetworkPacket.PacketID}).");
                         continue;
                     }
-                    
+
                     if (packetHandlers.TryGetValue(parsedPayload.Type, out var handler))
                     {
                         UnityMainThreadDispatcher.Instance().Enqueue(() =>
@@ -81,7 +86,6 @@ namespace NetworkDirect
                             try
                             {
                                 handler?.Invoke(parsedPayload);
-                                parsedPayload.Dispose();
                             }
                             catch (Exception e)
                             {
@@ -89,6 +93,8 @@ namespace NetworkDirect
                                     $"[NetworkDispatcher] Ошибка в обработчике игрового пакета типа {parsedPayload.Type}: {e.Message};");
                                 Debug.LogException(e);
                             }
+
+                            parsedPayload.Dispose();
                         });
                     }
                     else
@@ -97,11 +103,16 @@ namespace NetworkDirect
                             $"[NetworkDispatcher] Нет обработчика для игрового пакета типа: {parsedPayload.Type}. Payload Data: {Encoding.UTF8.GetString(receivedNetworkPacket.Data)}");
                     }
                 }
+
                 Debug.Log("[NetworkDispatcher] Очередь игровых пакетов завершена, поток обработки остановлен.");
             }
             catch (InvalidOperationException)
             {
                 Debug.Log("[NetworkDispatcher] Очередь игровых пакетов завершена (InvalidOperationException).");
+            }
+            catch (OperationCanceledException)
+            {
+                Debug.Log("[NetworkDispatcher] Thread was cancelled.");
             }
             catch (Exception e)
             {
@@ -118,11 +129,13 @@ namespace NetworkDirect
         public void StopProcessing()
         {
             if (!isProcessing) return;
-
+            
+            cts?.Cancel();
+            
             isProcessing = false;
-            if (_incomingGamePacketsQueue != null)
+            if (_incomingGamePacketsQueue != null && !_incomingGamePacketsQueue.IsAddingCompleted)
             {
-                // Здесь _incomingGamePacketsQueue.CompleteAdding() вызывается ConnectionManager'ом при закрытии соединения
+                _incomingGamePacketsQueue.CompleteAdding();
             }
             
             if (processThread != null && processThread.IsAlive)

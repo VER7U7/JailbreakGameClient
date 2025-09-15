@@ -52,7 +52,9 @@ namespace NetworkDirect.LocalSynchronizers
             
             long now = NetworkUtils.nanoTime();
 
-            while (now - _lastTickTime >= NetworkConstants.NS_PER_SERVER_TICK && _connectionManager.isRunning)
+            while (now - _lastTickTime >= NetworkConstants.NS_PER_SERVER_TICK 
+                   && _connectionManager.isRunning 
+                   && _connectionManager.currentConnectionState == ConnectionState.Connected)
             {
                 actualTicks++;
                 ticksCounter++;

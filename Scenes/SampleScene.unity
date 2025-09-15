@@ -700,7 +700,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &448004111
 RectTransform:
   m_ObjectHideFlags: 0
@@ -1924,6 +1924,8 @@ MonoBehaviour:
   netMainEnabled: 0
   netConnectingEnabled: 0
   netDisconnectedEnabled: 0
+  netReconnectHandlerAdded: 0
+  onceReasonUpdate: 0
   connectionManager: {fileID: 770821365}
 --- !u!1 &839453440
 GameObject:
@@ -11605,7 +11607,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   playerId: 0
   gameState: 0
-  disconnectReason: 0
+  disconnectReason: 5
   playerTeamID: 0
 --- !u!1 &2012766143
 GameObject:
