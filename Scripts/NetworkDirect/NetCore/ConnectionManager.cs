@@ -36,6 +36,7 @@ namespace NetworkDirect
         public BlockingCollection<NetworkPacket> GamePacketsQueue { get; private set; }
 
         private Thread processHandshakeThread;
+        private CancellationTokenSource cts;
         private volatile bool isRunningHandshake = false;
         public bool isRunning { get; private set; } = false;
 
@@ -92,6 +93,8 @@ namespace NetworkDirect
 
         public void StartHandshakeProcess()
         {
+            Debug.Log("[Connection Manager] Trying to start connection");//
+            
             if (isRunningHandshake) return;
 
             if (GamePacketsQueue != null && !GamePacketsQueue.IsAddingCompleted)
@@ -102,6 +105,7 @@ namespace NetworkDirect
             
             GamePacketsQueue = new BlockingCollection<NetworkPacket>();
             networkDispatcher.SetIncomingPacketsQueue(GamePacketsQueue);
+            cts = new CancellationTokenSource();
 
             UnityMainThreadDispatcher.Instance().Enqueue(() =>
             {
@@ -118,7 +122,7 @@ namespace NetworkDirect
             SetConnectionState(ConnectionState.Connecting);
             isRunningHandshake = true;
             isRunning = true;
-            processHandshakeThread = new Thread(ProcessConnectionPackets);
+            processHandshakeThread = new Thread(() => ProcessConnectionPackets(cts.Token));
             processHandshakeThread.IsBackground = true;
             processHandshakeThread.Start();
 
@@ -126,11 +130,11 @@ namespace NetworkDirect
             Debug.Log("[Connection Manager] Handshake process started");
         }
 
-        private void ProcessConnectionPackets()
+        private void ProcessConnectionPackets(CancellationToken token)
         {
             try
             {
-                foreach (var receivedNetworkPacket in networkEngine.IncomingPackets.GetConsumingEnumerable())
+                while(!token.IsCancellationRequested && networkEngine.IncomingPackets.TryTake(out var receivedNetworkPacket, Timeout.Infinite, token))
                 {
                     if (receivedNetworkPacket.PacketID == 0) //received poison packet because 0 id not used in protocol;
                     {
@@ -258,6 +262,7 @@ namespace NetworkDirect
             if (!isRunningHandshake) return;
 
             isRunningHandshake = false;
+            cts?.Cancel();
             UnityMainThreadDispatcher.Instance().Enqueue(() =>
             {
                 PlayStateDirector.Instance().gameState = GameStateMachine.Disconnected;
@@ -297,12 +302,12 @@ namespace NetworkDirect
         {
             if (networkDispatcher == null)
                 return;
-
-            Action<IncomingPacketData> handler = NetworkDispatcher.GetRegisteredPacketHandler(IncomingPacketType.DisconnectPacket);
+            
             UnityMainThreadDispatcher.Instance().Enqueue(() =>
             {
                 try
                 {
+                    var handler = NetworkHandlersRegistry.GetRegisteredPacketHandler(IncomingPacketType.DisconnectPacket);
                     handler?.Invoke(new IncomingDisconnectPacket(DisconnectReason.TimeOut));
                 }
                 catch (Exception e)

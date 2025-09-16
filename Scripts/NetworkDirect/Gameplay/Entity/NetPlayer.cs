@@ -6,7 +6,7 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Entity
 {
     public class NetPlayer : MonoBehaviour
     {
-        [Header("Runtime")] public Rigidbody rigidbody;
+        [Header("Runtime")] public Rigidbody rb;
 
         [Header("Interpolation settings")] 
         [SerializeField] private float interpDelay = 0.1f;
@@ -37,12 +37,12 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Entity
 
         public void Start()
         {
-            rigidbody = GetComponent<Rigidbody>();
+            rb = GetComponent<Rigidbody>();
         }
 
         private void Update()
         {
-            if (rigidbody == null) return;
+            if (rb == null) return;
 
             UpdateNetworkStatistics();
             InterpolateToTarget();
@@ -96,7 +96,7 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Entity
             {
                 transform.position = interpolatedState.position;
                 transform.rotation = interpolatedState.rotation;
-                rigidbody.linearVelocity = interpolatedState.velocity;
+                rb.linearVelocity = interpolatedState.velocity;
             }
             else
             {
@@ -112,8 +112,8 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Entity
                     rotationLerpRate * Time.deltaTime
                 );
                 
-                rigidbody.linearVelocity = Vector3.Lerp(
-                    rigidbody.linearVelocity,
+                rb.linearVelocity = Vector3.Lerp(
+                    rb.linearVelocity,
                     interpolatedState.velocity,
                     velocityBlendRate * Time.deltaTime
                 );

@@ -18,7 +18,6 @@ namespace NetworkDirect.Gameplay.Directors
         [SerializeField] private bool netMainEnabled = false;
         [SerializeField] private bool netConnectingEnabled = false;
         [SerializeField] private bool netDisconnectedEnabled = false;
-        [SerializeField] private bool netReconnectHandlerAdded = false;
         [SerializeField] private bool onceReasonUpdate = false;
 
         [SerializeField] private ConnectionManager connectionManager; 
@@ -56,8 +55,6 @@ namespace NetworkDirect.Gameplay.Directors
                 ToggleNetDisconnectedUI(true);
 
                 UpdateReasonText();
-                
-                SetupReconnectListener();
             }
             else
             {
@@ -79,18 +76,6 @@ namespace NetworkDirect.Gameplay.Directors
             {
                 Utils.GetChildByName("NetDisconnectReason", netDisconnectedUI).GetComponent<TextMeshProUGUI>().text = PlayStateDirector.Instance().disconnectReason.ToString();
                 onceReasonUpdate = true;
-            }
-        }
-
-        private void SetupReconnectListener()
-        {
-            if (!netReconnectHandlerAdded)
-            {
-                Utils.GetChildByName("NetReconnect", netDisconnectedUI).GetComponent<Button>().onClick.AddListener(() =>
-                {
-                    connectionManager.StartHandshakeProcess();
-                });
-                netReconnectHandlerAdded = true;
             }
         }
 

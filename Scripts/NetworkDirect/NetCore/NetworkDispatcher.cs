@@ -15,7 +15,6 @@ namespace NetworkDirect
         private volatile bool isProcessing;
         private CancellationTokenSource cts;
 
-        private static Dictionary<IncomingPacketType, Action<IncomingPacketData>> packetHandlers = new Dictionary<IncomingPacketType, Action<IncomingPacketData>>();
         
         public void SetIncomingPacketsQueue(BlockingCollection<NetworkPacket> incomingGamePacketsQueue)
         {
@@ -49,16 +48,6 @@ namespace NetworkDirect
             StopProcessing();
         }
         
-        public static void RegisterPacketHandler(IncomingPacketType packetHandlerType, Action<IncomingPacketData> handler)
-        {
-            packetHandlers.Add(packetHandlerType, handler);
-        }
-
-        public static Action<IncomingPacketData> GetRegisteredPacketHandler(IncomingPacketType packetHandlerType)
-        {
-            packetHandlers.TryGetValue(packetHandlerType, out Action<IncomingPacketData> handler);
-            return handler;
-        }
 
         private void ProcessGamePackets(CancellationToken token)
         {
@@ -78,30 +67,32 @@ namespace NetworkDirect
                             $"[NetworkDispatcher] Не удалось десериализовать payload игрового пакета (ID: {receivedNetworkPacket.PacketID}).");
                         continue;
                     }
-
-                    if (packetHandlers.TryGetValue(parsedPayload.Type, out var handler))
+                    
+                    UnityMainThreadDispatcher.Instance().Enqueue(() =>
                     {
-                        UnityMainThreadDispatcher.Instance().Enqueue(() =>
+                        try
                         {
-                            try
+                            if (NetworkHandlersRegistry.PacketHandlers.TryGetValue(parsedPayload.Type, out var handler))
                             {
                                 handler?.Invoke(parsedPayload);
                             }
-                            catch (Exception e)
+                            else
                             {
-                                Debug.LogError(
-                                    $"[NetworkDispatcher] Ошибка в обработчике игрового пакета типа {parsedPayload.Type}: {e.Message};");
-                                Debug.LogException(e);
+                                Debug.LogWarning(
+                                    $"[NetworkDispatcher] Нет обработчика для игрового пакета типа: {parsedPayload.Type}. Payload Data: {Encoding.UTF8.GetString(receivedNetworkPacket.Data)}");
                             }
+                        }
+                        catch (Exception e)
+                        {
+                            Debug.LogError(
+                                $"[NetworkDispatcher] Ошибка в обработчике игрового пакета типа {parsedPayload.Type}: {e.Message};");
+                            Debug.LogException(e);
+                        }
 
-                            parsedPayload.Dispose();
-                        });
-                    }
-                    else
-                    {
-                        Debug.LogWarning(
-                            $"[NetworkDispatcher] Нет обработчика для игрового пакета типа: {parsedPayload.Type}. Payload Data: {Encoding.UTF8.GetString(receivedNetworkPacket.Data)}");
-                    }
+                        parsedPayload.Dispose();
+                    });
+
+                    
                 }
 
                 Debug.Log("[NetworkDispatcher] Очередь игровых пакетов завершена, поток обработки остановлен.");

@@ -8,7 +8,7 @@ namespace NetworkDirect
         public int AnimationID { get; private set; }
 
         public IncomingSpectatorPacket() : base(IncomingPacketType.ClientSpectator) {}
-        public IncomingSpectatorPacket(int animationID) : this() => animationID = animationID;
+        public IncomingSpectatorPacket(int animationID) : this() => AnimationID = animationID;
 
         public override IncomingPacketData Deserialize(byte[] payloadData)
         {

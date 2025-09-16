@@ -41,11 +41,6 @@ public class NetworkEngine : MonoBehaviour
         InitializeUDP();
     }
 
-    void OnEnable()
-    {
-        if (!isRunning) InitializeUDP();
-    }
-
     void OnDisable()
     {
         CloseUDP();

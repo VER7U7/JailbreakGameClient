@@ -54,8 +54,8 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Directors
             netPlayer.HandleNewState(player);
             netPlayer.transform.position = player.position;
             netPlayer.transform.rotation = player.rotation;
-            if (netPlayer.rigidbody != null)
-                netPlayer.rigidbody.linearVelocity = player.velocity;
+            if (netPlayer.GetComponent<Rigidbody>() != null) //
+                netPlayer.GetComponent<Rigidbody>().linearVelocity = player.velocity;
         }
     }
 }

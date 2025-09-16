@@ -1,51 +1,55 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.UIElements;
+using UnityEngine.InputSystem;
 
 public class PanelCamRotate : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 {
     public bool pressed;
     public float xDeltaAngle;
     public float yDeltaAngle;
-    private int touchID;
 
     void Update()
     {
-        if (pressed)
+        if (!pressed) return;
+
+#if UNITY_EDITOR || UNITY_STANDALONE
+        if (Mouse.current != null && Mouse.current.leftButton.isPressed)
         {
-            foreach (Touch touch in Input.touches)
+            Vector2 delta = Mouse.current.delta.ReadValue();
+            xDeltaAngle = delta.x;
+            yDeltaAngle = delta.y;
+        }
+        else
+        {
+            xDeltaAngle = 0;
+            yDeltaAngle = 0;
+        }
+#else
+        if (Touchscreen.current != null)
+        {
+            foreach (var touch in Touchscreen.current.touches)
             {
-                //Debug.Log(touch.fingerId + " " + touchID);
-                if (touch.fingerId == touchID)
+                if (touch.press.isPressed)
                 {
-                    if (touch.position.x > gameObject.transform.position.x && touch.phase == TouchPhase.Moved)
-                    {
-                        xDeltaAngle = touch.deltaPosition.x;
-                        yDeltaAngle = touch.deltaPosition.y;
-                    }
-                    if (touch.phase == TouchPhase.Stationary)
-                    {
-                        xDeltaAngle = 0;
-                        yDeltaAngle = 0;
-                    }
+                    Vector2 delta = touch.delta.ReadValue();
+                    xDeltaAngle = delta.x;
+                    yDeltaAngle = delta.y;
+                    return;
                 }
             }
+            xDeltaAngle = 0;
+            yDeltaAngle = 0;
         }
+#endif
     }
 
     public void OnPointerDown(PointerEventData eventData)
     {
-        touchID = eventData.pointerId;
         pressed = true;
     }
-    
+
     public void OnPointerUp(PointerEventData eventData)
     {
-        if (touchID == eventData.pointerId)
-        {
-            pressed = false;
-        }
+        pressed = false;
     }
 }

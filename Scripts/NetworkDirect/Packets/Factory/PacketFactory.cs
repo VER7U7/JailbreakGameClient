@@ -24,6 +24,13 @@ namespace NetworkDirect
             }
         }
         
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            _packetPrototypes = null;
+            Debug.Log("Reset Statics");
+        }
+        
         [RuntimeInitializeOnLoadMethod]
         public static void Initialize()
         {
@@ -84,36 +91,5 @@ namespace NetworkDirect
         }
         
         
-        /*public static IncomingPacketData DeserializeIncomingPayload(byte[] payloadData, IncomingPacketsType packetType)
-        {
-            if (payloadData == null || payloadData.Length == 0) return null;
-            
-            try
-            {
-                switch (packetType)
-                {
-                    case IncomingPacketsType.ConnectionSendInvitationCodePacket:
-                        return new IncomingConnectionSendInvitationCodePacket().Deserialize(payloadData);
-
-                    case IncomingPacketsType.ConnectionSuccessPacket:
-                        return new IncomingConnectionSuccessPacket().Deserialize(payloadData);
-                    
-                    case IncomingPacketsType.AskPacket:
-                        return new IncomingAskPacket().Deserialize(payloadData);
-                    
-                    case IncomingPacketsType.DisconnectPacket:
-                        return new IncomingDisconnectPacket().Deserialize(payloadData);
-                    
-                    default:
-                        Debug.LogWarning($"[PacketConverter] Unknown packet type: {packetType}");
-                        return null;
-                }
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"[PacketConverter] error while converting payload {packetType}");
-                return null;
-            }
-        }*/
     }
 }
