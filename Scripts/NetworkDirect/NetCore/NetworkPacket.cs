@@ -29,19 +29,19 @@ namespace NetworkDirect
             this.ConfirmHashCode = confirmHashCode;
         }
 
-        public NetworkPacket(byte[] data, int packetID, int packetTransferID) : this(data,  packetID, packetTransferID,  DateTimeOffset.Now.ToUnixTimeMilliseconds(),  0)
+        public NetworkPacket(byte[] data, int packetID, int packetTransferID) : this(data,  packetID, packetTransferID,  FastTime.Milliseconds(),  0)
         {
             ConfirmHashCode = GetCRCHash(data);
         }
 
-        public NetworkPacket(byte[] data, int packetID) : this(data,  packetID, 0,  DateTimeOffset.Now.ToUnixTimeMilliseconds(),  0)
+        public NetworkPacket(byte[] data, int packetID) : this(data,  packetID, 0,  FastTime.Milliseconds(),  0)
         {
             ConfirmHashCode = GetCRCHash(data);
         }
 
         public byte[] GetFormattedData()
         {
-            return NetworkUtils.SemiBinaryWriter(bw =>
+            return NetworkUtils.SemiBinaryWriterOptimized(bw =>
             {
                 bw.Write(NetworkConstants.NEJB_PROTOCOL_HEADER);
                 bw.Write((short)Data.Length);
@@ -55,8 +55,7 @@ namespace NetworkDirect
         
         public long GetCRCHash(byte[] data)
         {
-            CustomCRC crc = new CustomCRC();
-            return crc.GetCrcHash(data);
+            return CustomCRC.GetCrcHash(data);
         }
     }
 }

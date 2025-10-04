@@ -29,7 +29,7 @@ namespace NetworkDirect
         AddPlayer = 10,
         DeletePlayer = 11,
         
-        PlayerSync = 12,
+        PlayerSyncFoot = 12,
         
         ClientSpectator = 13,
         ClientSpawn,

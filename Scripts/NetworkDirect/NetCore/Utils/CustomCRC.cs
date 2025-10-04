@@ -31,7 +31,7 @@ namespace NetworkDirect
         /// </summary>
         /// <param name="data">Массив байтов для хеширования.</param>
         /// <returns>CRC32 хеш в виде беззнакового 32-битного целого.</returns>
-        public long GetCrcHash(byte[] data)
+        public static long GetCrcHash(byte[] data)
         {
             uint crc = 0xFFFFFFFF; // Начальное значение для CRC32
 

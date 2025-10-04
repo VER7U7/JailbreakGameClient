@@ -52,10 +52,10 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Directors
                 return;
             
             netPlayer.HandleNewState(player);
-            netPlayer.transform.position = player.position;
+            /*netPlayer.transform.position = player.position;
             netPlayer.transform.rotation = player.rotation;
-            if (netPlayer.GetComponent<Rigidbody>() != null) //
-                netPlayer.GetComponent<Rigidbody>().linearVelocity = player.velocity;
+            if (netPlayer.GetRigidbody() != null) //
+                netPlayer.GetRigidbody().linearVelocity = player.velocity;*/
         }
     }
 }

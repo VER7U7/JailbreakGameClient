@@ -22,9 +22,9 @@ namespace NetworkDirect.Handlers
 
         void Update()
         {
-            if (sendedTime < DateTimeOffset.Now.ToUnixTimeMilliseconds() - 1024)
+            if (sendedTime < FastTime.Milliseconds() - 1024)
             {
-                sendedTime = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+                sendedTime = FastTime.Milliseconds();
                 StartCoroutine(AskUpdateCoroutine());
             }
         }
@@ -34,8 +34,8 @@ namespace NetworkDirect.Handlers
             yield return new WaitForSeconds(1f);
             if (_connectionManager.currentConnectionState == ConnectionState.Connected)
             {
-                _networkEngine._pingSentTime = DateTimeOffset.Now.ToUnixTimeMilliseconds();
-                _connectionManager.SendOutgoingPacket(new OutgoingPingPacket(0, DateTimeOffset.Now.ToUnixTimeMilliseconds()));
+                _networkEngine._pingSentTime = FastTime.Milliseconds();
+                _connectionManager.SendOutgoingPacket(new OutgoingPingPacket(0, FastTime.Milliseconds()));
             }
         }
         

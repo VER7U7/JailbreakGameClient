@@ -7,6 +7,12 @@ namespace CustomUtils
 {
     public class Utils : MonoBehaviour
     { 
+        public static bool IsValid(Vector3 v)
+        {
+             return !(float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z) ||
+                    float.IsInfinity(v.x) || float.IsInfinity(v.y) || float.IsInfinity(v.z));
+        }
+        
         public static GameObject[] FindObjects(string tag)
         {
             GameObject[] objects = Resources.FindObjectsOfTypeAll<GameObject>();

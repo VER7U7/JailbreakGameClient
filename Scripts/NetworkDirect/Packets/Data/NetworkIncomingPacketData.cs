@@ -120,22 +120,23 @@ namespace NetworkDirect
         }
     }
 
-    public class IncomingPlayerSyncPacket : IncomingPacketData
+    public class IncomingPlayerSyncFootPacket : IncomingPacketData
     {
-
+        public int LastReceivedTick { get; private set; }
         public Vector3 Position { get; private set; }
         public Vector3 Velocity { get; private set; }
         public Quaternion Rotation { get; private set; }
         public float JumpDelayTime { get; private set; }
         public bool IsGrounded { get; private set; }
         
-        public IncomingPlayerSyncPacket() : base(IncomingPacketType.PlayerSync)
+        public IncomingPlayerSyncFootPacket() : base(IncomingPacketType.PlayerSyncFoot)
         {}
 
         public override IncomingPacketData Deserialize(byte[] payloadData)
         {
             NetworkUtils.SemiBinaryReader(payloadData,(br) =>
             {
+                LastReceivedTick = br.ReadInt32();
                 Position = NetworkUtils.ByteArrayToVector3(br);
                 Velocity = NetworkUtils.ByteArrayToVector3(br);
                 Rotation = NetworkUtils.ByteArrayToQuaternion(br);

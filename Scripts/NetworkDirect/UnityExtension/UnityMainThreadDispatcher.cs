@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -6,7 +7,7 @@ namespace NetworkDirect
 {
     public class UnityMainThreadDispatcher : MonoBehaviour
     {
-        private static readonly Queue<Action> _executionQueue = new Queue<Action>();
+        private static readonly ConcurrentQueue<Action> _executionQueue = new ConcurrentQueue<Action>();
 
         private static UnityMainThreadDispatcher _instance;
         public static UnityMainThreadDispatcher Instance()
@@ -27,20 +28,18 @@ namespace NetworkDirect
 
         public void Enqueue(Action action)
         {
-            lock (_executionQueue)
-            {
-                _executionQueue.Enqueue(action);
-            }
+            _executionQueue.Enqueue(action);
         }
 
         void Update()
         {
-            lock (_executionQueue)
+            int maxPerFrame = 100;
+            int processed = 0;
+            
+            while (processed < maxPerFrame && _executionQueue.TryDequeue(out var action))
             {
-                while (_executionQueue.Count > 0)
-                {
-                    _executionQueue.Dequeue().Invoke();
-                }
+                action?.Invoke();
+                processed++;
             }
         }
     }

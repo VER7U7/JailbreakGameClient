@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -60,7 +61,30 @@ namespace NetworkDirect
             return nano;
         }
         
-        public static byte[] SemiBinaryWriter(Action<BinaryWriter> write)
+        public static byte[] SemiBinaryWriterOptimized(Action<BinaryWriter> write, int initialCapacity = 256)
+        {
+            byte[] buffer = ArrayPool<byte>.Shared.Rent(initialCapacity);
+
+            try
+            {
+                using (MemoryStream ms = new MemoryStream(buffer))
+                using (BinaryWriter bw = new BinaryWriter(ms))
+                {
+                    write(bw);
+
+                    byte[] result = new byte[ms.Position];
+                    Array.Copy(buffer, 0, result, 0, ms.Position);
+                    return result;
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer, clearArray: false);
+            }
+            
+        }
+
+        public static byte[] SemiBinaryWriterOptimizedOptimizedDeplicated(Action<BinaryWriter> write)
         {
             using (MemoryStream ms = new MemoryStream())
             {
@@ -71,7 +95,7 @@ namespace NetworkDirect
                 }
             }
         }
-
+        
         public static void SemiBinaryReader(byte[] data, Action<BinaryReader> read)
         {
             using (MemoryStream ms = new MemoryStream(data))
@@ -92,6 +116,22 @@ namespace NetworkDirect
                     read(br);
                 }
             }
+        }
+    }
+    
+    public static class FastTime
+    {
+        private static readonly long baseUnixMs;
+        private static readonly Stopwatch sw = Stopwatch.StartNew();
+
+        static FastTime()
+        {
+            baseUnixMs = (long)(DateTime.UtcNow - new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalMilliseconds;
+        }
+
+        public static long Milliseconds()
+        {
+            return baseUnixMs + sw.ElapsedMilliseconds;
         }
     }
 }

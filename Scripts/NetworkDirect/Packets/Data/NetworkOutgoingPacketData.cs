@@ -59,7 +59,7 @@ namespace NetworkDirect
 
         public override byte[] SerializePayload()
         {
-            return NetworkUtils.SemiBinaryWriter(bw =>
+            return NetworkUtils.SemiBinaryWriterOptimized(bw =>
             {
                 bw.Write(Step);
                 bw.Write(Timestamp);
@@ -91,7 +91,7 @@ namespace NetworkDirect
 
         public override byte[] SerializePayload()
         {
-            return NetworkUtils.SemiBinaryWriter(bw =>
+            return NetworkUtils.SemiBinaryWriterOptimized(bw =>
             {
                 foreach (int transfer in Transfers)
                 {
@@ -138,7 +138,7 @@ namespace NetworkDirect
         
         public override byte[] SerializePayload()
         {
-            return NetworkUtils.SemiBinaryWriter(bw =>
+            return NetworkUtils.SemiBinaryWriterOptimized(bw =>
             {
                 bw.Write(Tick);
                 bw.Write(NetworkUtils.Vector3ToByteArray(CameraPosition));

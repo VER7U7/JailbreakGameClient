@@ -1,25 +1,43 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Diagnostics;
+using CustomUtils;
+using Utils = CustomUtils.Utils;
 
 namespace DefaultNamespace.NetworkDirect.Gameplay.Entity
 {
     public class NetPlayer : MonoBehaviour
     {
-        [Header("Runtime")] public Rigidbody rb;
+        [Header("Runtime")] 
+        public Rigidbody rb;
+        public NetworkEngine netEngine;
 
         [Header("Interpolation settings")] 
         [SerializeField] private float interpDelay = 0.1f;
-        [SerializeField] private float snapThreshold = 2.0f;
         [SerializeField] private int maxBufferSize = 10;
+        [SerializeField] private float speedFactor = 2.0f;
 
-        [Header("Smoothing Parameters")] 
-        [SerializeField] private float positionLerpRate = 7f;
-        [SerializeField] private float rotationLerpRate = 20f;
-        [SerializeField] private float velocityBlendRate = 10f;
+        [Header("Smoothing Parameters (Min Ping)")] 
+        [SerializeField] private float minPositionLerpRate = 7f;
+        [SerializeField] private float minRotationLerpRate = 20f;
+        [SerializeField] private float minVelocityBlendRate = 10f;
+        
+        [Header("Smoothing Parameters (Max Ping)")] 
+        [SerializeField] private float maxPositionLerpRate = 20f;
+        [SerializeField] private float maxRotationLerpRate = 20f;
+        [SerializeField] private float maxVelocityBlendRate = 10f;
+
+        [Header("Smoothing Parameters (Runtime)")] 
+        [SerializeField]private float positionLerpRate;
+        [SerializeField]private float rotationLerpRate;
+        [SerializeField]private float velocityBlendRate;
+        [SerializeField] private float snapThreshold;
+        [SerializeField] private float smoothedJitter;
+
 
         [Header("Prediction Settings")] 
-        [SerializeField] private bool enablePrediction = true;
+        [SerializeField] private bool enablePrediction = false;
         [SerializeField] private float maxPredictionTime = 0.2f;
 
         [Header("Debug")] 
@@ -27,7 +45,7 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Entity
         [SerializeField] private float averagePing = 0f;
         [SerializeField] private float jitterVariance = 0f;
 
-        private List<NetPlayerInfo> stateBuffer = new List<NetPlayerInfo>();
+        private LinkedList<NetPlayerInfo> stateBuffer = new LinkedList<NetPlayerInfo>();
         private NetPlayerInfo targetState;
         private NetPlayerInfo previousState;
 
@@ -38,25 +56,26 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Entity
         public void Start()
         {
             rb = GetComponent<Rigidbody>();
+            netEngine = NetworkEngine.Instance();
         }
 
         private void Update()
         {
             if (rb == null) return;
 
+            positionLerpRate = Mathf.Lerp(minPositionLerpRate, maxPositionLerpRate, Mathf.InverseLerp(100f, 0f, averagePing));
+            rotationLerpRate = Mathf.Lerp(minRotationLerpRate, maxRotationLerpRate, Mathf.InverseLerp(100f, 0f, averagePing));
+            velocityBlendRate = Mathf.Lerp(minVelocityBlendRate, maxVelocityBlendRate, Mathf.InverseLerp(100f, 0f, averagePing));
+
+            snapThreshold = Mathf.Max(1.5f, averagePing * speedFactor);
+            
             UpdateNetworkStatistics();
             InterpolateToTarget();
         }
 
         private void UpdateNetworkStatistics()
         {
-            if (pingHistory.Count > 0)
-            {
-                float sum = 0f;
-                foreach (float ping in pingHistory)
-                    sum += ping;
-                averagePing /= pingHistory.Count;
-            }
+            averagePing = netEngine.RTT;
 
             if (jitterHistory.Count > 0)
             {
@@ -66,7 +85,12 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Entity
                 jitterVariance = sum / jitterHistory.Count;
             }
 
-            interpDelay = Mathf.Clamp(averagePing + jitterVariance * 2f, 0.05f, 0.3f);
+            float alpha = 0.1f; // коэффициент сглаживания (меньше = плавнее)
+            smoothedJitter = smoothedJitter * (1f - alpha) + jitterVariance * alpha;
+
+            float safetyMargin = 0.02f;
+            
+            interpDelay = Mathf.Clamp(averagePing + jitterVariance * 2f + safetyMargin, 0.1f, 0.3f);
         }
         
         private void OnDrawGizmos()
@@ -87,12 +111,17 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Entity
             if (enablePrediction)
             {
                 float predictionTime = Mathf.Min(currentTime - interpolatedState.timestamp, maxPredictionTime);
-                interpolatedState.position += interpolatedState.velocity * predictionTime;
+                Vector3 position = interpolatedState.velocity * predictionTime;
+                if (Utils.IsValid(position))
+                    interpolatedState.position += position;
             }
             
+            float speed = rb.linearVelocity.magnitude;
+            float dynamicSnap = Mathf.Max(snapThreshold, speed * interpDelay * 1.5f);
             float distance = Vector3.Distance(transform.position, interpolatedState.position);
-
-            if (distance > snapThreshold)
+            
+            
+            if (distance > dynamicSnap)
             {
                 transform.position = interpolatedState.position;
                 transform.rotation = interpolatedState.rotation;
@@ -125,29 +154,32 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Entity
             if (stateBuffer.Count == 0)
                 return targetState;
             
-            NetPlayerInfo from = stateBuffer[0];
-            NetPlayerInfo to = stateBuffer[0];
+            NetPlayerInfo from = stateBuffer.First.Value;
+            NetPlayerInfo to = stateBuffer.First.Value;
             
-            for (int i = 0; i < stateBuffer.Count - 1; i++)
+            var node = stateBuffer.First;
+            while (node?.Next != null)
             {
-                if (stateBuffer[i].timestamp <= targetTime && targetTime <= stateBuffer[i + 1].timestamp)
+                if (node.Value.timestamp <= targetTime && targetTime <= node.Next.Value.timestamp)
                 {
-                    from = stateBuffer[i];
-                    to = stateBuffer[i + 1];
+                    from = node.Value;
+                    to = node.Next.Value;
                     break;
                 }
+                node = node.Next;
             }
             
-            if (targetTime < stateBuffer[0].timestamp)
+            if (targetTime < stateBuffer.First.Value.timestamp)
             {
-                return stateBuffer[0];
+                return stateBuffer.First.Value;
             }
-            else if (targetTime > stateBuffer[stateBuffer.Count - 1].timestamp)
+            else if (targetTime > stateBuffer.Last.Value.timestamp)
             {
-                return stateBuffer[stateBuffer.Count - 1];
+                return stateBuffer.Last.Value;
             }
             
-            float t = Mathf.Clamp01((targetTime - from.timestamp) / (to.timestamp - from.timestamp));
+            float denom = (to.timestamp - from.timestamp);
+            float t = denom > Mathf.Epsilon ? Mathf.Clamp01((targetTime - from.timestamp) / denom) : 0f;
 
             NetPlayerInfo interpolatedState = new NetPlayerInfo();
             interpolatedState.CopyFrom(to);
@@ -160,17 +192,26 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Entity
         
         private void AddStateToBuffer(NetPlayerInfo newState)
         {
-            stateBuffer.Add(newState);
-            
-            stateBuffer.Sort((a, b) => a.timestamp.CompareTo(b.timestamp));
+            // вставляем по времени (сортировка)
+            var node = stateBuffer.First;
+            while (node != null && node.Value.timestamp < newState.timestamp)
+                node = node.Next;
+
+            if (node != null)
+                stateBuffer.AddBefore(node, newState);
+            else
+                stateBuffer.AddLast(newState);
             
             while (stateBuffer.Count > maxBufferSize)
             {
-                stateBuffer.RemoveAt(0);
+                stateBuffer.RemoveFirst();
             }
             
-            float cutoffTime = Time.time - interpDelay * 3f;
-            stateBuffer.RemoveAll(state => state.timestamp < cutoffTime);
+            float cutoffTime = Time.time - interpDelay * 5f;
+            while (stateBuffer.Count > 0 && stateBuffer.First.Value.timestamp < cutoffTime)
+            {
+                stateBuffer.RemoveFirst();
+            }
         }
         
         private void UpdateNetworkPing(float packetTime)
@@ -184,11 +225,13 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Entity
                     jitterHistory.Dequeue();
             }
 
-            float estimatedPing = Time.time - packetTime;
+            
+            /*float estimatedPing = Time.time - packetTime;
             pingHistory.Enqueue(estimatedPing);
             
             if (pingHistory.Count > 10)
                 pingHistory.Dequeue();
+                */
                 
             lastPacketTime = packetTime;
         }
@@ -197,9 +240,11 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Entity
         {
             if (stateBuffer.Count > 0)
             {
-                for (int i = 0; i < stateBuffer.Count - 1; i++)
+                var node = stateBuffer.First;
+                while (node?.Next != null)
                 {
-                    Debug.DrawLine(stateBuffer[i].position, stateBuffer[i + 1].position, Color.red, 0.1f);
+                    Debug.DrawLine(node.Value.position, node.Next.Value.position, Color.red, 0.1f);
+                    node = node.Next;
                 }
                 
                 Gizmos.color = Color.green;
@@ -216,6 +261,11 @@ namespace DefaultNamespace.NetworkDirect.Gameplay.Entity
             targetState = newState;
 
             UpdateNetworkPing(currentTime);
+        }
+
+        public Rigidbody GetRigidbody()
+        {
+            return rb;
         }
     }
     

@@ -166,6 +166,7 @@ namespace NetworkDirect
             {
                 UnityMainThreadDispatcher.Instance().Enqueue(() => Debug.Log("[ConnectionManager] BlockingCollection для рукопожатия завершена."));
             }
+            catch(OperationCanceledException) {}
             catch (Exception e)
             {
                 SetConnectionState(ConnectionState.Error, $"Ошибка в потоке рукопожатия: {e.Message}");
@@ -307,7 +308,7 @@ namespace NetworkDirect
             {
                 try
                 {
-                    var handler = NetworkHandlersRegistry.GetRegisteredPacketHandler(IncomingPacketType.DisconnectPacket);
+                    var handler = NetworkHandlersRegistry.Instance().GetRegisteredPacketHandler(IncomingPacketType.DisconnectPacket);
                     handler?.Invoke(new IncomingDisconnectPacket(DisconnectReason.TimeOut));
                 }
                 catch (Exception e)

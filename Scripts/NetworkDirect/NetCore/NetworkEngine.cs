@@ -22,9 +22,10 @@ public class NetworkEngine : MonoBehaviour
     private Thread _processWaitingPacketsThread;
     private bool isRunning = false;
     private Random _random = new Random();
+    private static NetworkEngine _instance;
 
     [Header("Runtime Information")]
-    public int RTT;
+    public volatile int RTT;
     public long _pingSentTime { private get; set; }
     public long _lastReceivedTime { get; private set; }
     public int receivedConfirmPackets;
@@ -50,6 +51,16 @@ public class NetworkEngine : MonoBehaviour
     {
         CloseUDP();
     }
+    
+    public static NetworkEngine Instance()
+    {
+        if (_instance == null)
+        {
+            _instance = FindFirstObjectByType<NetworkEngine>();
+            //if instance still equals null - game scene not loaded or in critical error
+        } 
+        return _instance;
+    }
 
     public void InitializeUDP()
     {
@@ -58,7 +69,7 @@ public class NetworkEngine : MonoBehaviour
         try
         {
             RTT = 2000;
-            _lastReceivedTime = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+            _lastReceivedTime = FastTime.Milliseconds();
             
             IncomingPackets = new BlockingCollection<NetworkPacket>();
             _waitingConfirmPackets = new ConcurrentDictionary<int, NetworkPacket>();
@@ -108,7 +119,7 @@ public class NetworkEngine : MonoBehaviour
                     continue;
                 ProcessRTT(packet);
                 IncomingPackets.Add(packet);
-                _lastReceivedTime = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+                _lastReceivedTime = FastTime.Milliseconds();
             }
             catch (SocketException e)
             {
@@ -156,7 +167,7 @@ public class NetworkEngine : MonoBehaviour
             {
                 if (_confirmedPacketsQueue.Count < 1)
                 {
-                    _firstConfirmPacketTime = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+                    _firstConfirmPacketTime = FastTime.Milliseconds();
                     _confirmedPacketsQueue.Enqueue(packet.PacketTransferID);
                 }
                 else
@@ -172,7 +183,7 @@ public class NetworkEngine : MonoBehaviour
     {
         while (isRunning)
         {
-            long currentTime = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+            long currentTime = FastTime.Milliseconds();
             foreach (KeyValuePair<int, NetworkPacket> packet in _waitingConfirmPackets)
             {
                 int preRTT = RTT + 8;
@@ -199,7 +210,7 @@ public class NetworkEngine : MonoBehaviour
                     _confirmedPacketsQueue.TryDequeue(out int transfer);
                     outgoingConfirmAskPacket.Transfers[i] = transfer;
                 }
-                _firstConfirmPacketTime = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+                _firstConfirmPacketTime = FastTime.Milliseconds();
                 SendPacket(new NetworkPacket(outgoingConfirmAskPacket.SerializePayload(), (int)OutgoingPacketType.ConfirmAsk));
                 sentConfirmPackets += outgoingConfirmAskPacket.Transfers.Length;
             }
@@ -207,7 +218,7 @@ public class NetworkEngine : MonoBehaviour
             if (currentTime - _lastReceivedTime > NetworkConstants.NEJB_PLAYER_TIMEOUT_MS)
             {
                 IncomingPackets.Add(new NetworkPacket(new byte[]{}, 0)); // poison packet
-                _lastReceivedTime = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+                _lastReceivedTime = FastTime.Milliseconds();
             }
             Thread.Sleep(1);
         }
@@ -218,8 +229,8 @@ public class NetworkEngine : MonoBehaviour
         if (packet.PacketID == (short)IncomingPacketType.PingPacket)
         {
             IncomingPingPacket ask = PacketFactory.GetDeserializedPacket(IncomingPacketType.PingPacket, packet.Data) as IncomingPingPacket;
-            long currentTime = DateTimeOffset.Now.ToUnixTimeMilliseconds();
-            OutgoingPingPacket outAsk = new OutgoingPingPacket((byte)(ask.Step + 1), DateTimeOffset.Now.ToUnixTimeMilliseconds());
+            long currentTime = FastTime.Milliseconds();
+            OutgoingPingPacket outAsk = new OutgoingPingPacket((byte)(ask.Step + 1), FastTime.Milliseconds());
             NetworkPacket networkPacket = new NetworkPacket(outAsk.SerializePayload(), (int)outAsk.Type);
             SendPacket(networkPacket);
             int newRTT = (int)(currentTime - _pingSentTime);
@@ -228,6 +239,7 @@ public class NetworkEngine : MonoBehaviour
             else
                 RTT = (RTT * 9 + newRTT) / 10;
             Debug.Log($"Ping: {RTT}ms");
+            PacketFactory.Release(ask);
         }
     }
 

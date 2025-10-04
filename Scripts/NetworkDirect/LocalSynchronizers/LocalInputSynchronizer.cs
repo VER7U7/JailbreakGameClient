@@ -27,7 +27,7 @@ namespace NetworkDirect.LocalSynchronizers
         private bool _jumpButtonDown = false;
         private bool _sprintButtonDown = false;
 
-        public void Start()
+        /*public void Start()
         {
             _localPlayer = GameObject.Find("MainPlayer");
             _localCameraPosition = GameObject.Find("Main Camera");
@@ -86,7 +86,7 @@ namespace NetworkDirect.LocalSynchronizers
                 
                 _lastTickTime += NetworkConstants.NS_PER_SERVER_TICK;
             }
-        }
+        }*/
 
         
     }

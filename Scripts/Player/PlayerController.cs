@@ -10,6 +10,7 @@ using UnityEngine.Rendering;
 using UnityEngine.UI;
 using UnityEngine.UIElements;
 using CustomUtils;
+using NetworkDirect.Handlers;
 using UnityEngine.Serialization;
 
 public class PlayerControllerRB : MonoBehaviour
@@ -20,6 +21,7 @@ public class PlayerControllerRB : MonoBehaviour
     // Предполагается, что FixedJoystick - это ваш скрипт для джойстика
     public FixedJoystick joystick; 
     public GameObject playerCamera; // Изменено с 'camera' на 'playerCamera' для ясности
+    private CamControl _cameraControl;
     // public AnimPool animPool; // Если AnimPool все еще нужен, раскомментируйте и настройте
 
     [Header("Movement Settings")] 
@@ -37,8 +39,8 @@ public class PlayerControllerRB : MonoBehaviour
     public float jumpDownDelayTime;
     public float sprintDownTime;
 #endif
-    private float _horizontalInput;
-    private float _verticalInput;
+    public float _horizontalInput;
+    public float _verticalInput;
 
     [Header("Animation")]
     // public int currentAnimID = 0; // Если AnimPool все еще нужен, раскомментируйте
@@ -54,6 +56,7 @@ public class PlayerControllerRB : MonoBehaviour
     {
         _rb = GetComponent<Rigidbody>();
         _animator = GetComponentInChildren<Animator>();
+        _cameraControl = playerCamera.GetComponent<CamControl>();
 
         // Замораживаем вращение Rigidbody, чтобы избежать нежелательного вращения из-за физики
         _rb.freezeRotation = true; 
@@ -63,6 +66,7 @@ public class PlayerControllerRB : MonoBehaviour
     {
         // if (animPool != null && currentAnimID > 0)
         //     animPool.SetAnimationPack(_animator, currentAnimID - 1);
+        Time.fixedDeltaTime = 1f / 64;
     }
 
     private void Update()
@@ -111,6 +115,18 @@ public class PlayerControllerRB : MonoBehaviour
             _horizontalInput = joystick.Horizontal;
             _verticalInput = joystick.Vertical;
         }
+        
+        /*_horizontalInput = Input.GetAxis("Horizontal");
+        _verticalInput = Input.GetAxis("Vertical");
+        
+        if (SprintButtonController.buttonDown)
+            sprintDownTime += Time.deltaTime;
+        else
+            sprintDownTime = 0;
+
+        if (jumpDownDelayTime > 0)
+            jumpDownDelayTime -= Time.deltaTime;*/
+
 #endif
     }
 
@@ -130,11 +146,70 @@ public class PlayerControllerRB : MonoBehaviour
         _animator.SetBool("jumpState", notGroundedTime > 0.15f);
     }
 
+    public void Reconciliate(int activationTick, int currentTick, ref FootInputState[] footInputStates, ref FootPlayerState[] footPlayerStates
+            ,Vector3 serverPosition, Vector3 serverVelocity, Quaternion serverRotation)
+    {
+        transform.position = serverPosition;
+        _rb.linearVelocity = serverVelocity;
+
+        Physics.simulationMode = SimulationMode.Script;
+        
+
+        while (activationTick <= currentTick)
+        {
+            FootInputState inputState = footInputStates[(activationTick) % footInputStates.Length];
+        
+            SimulatePlayerMovement(inputState);
+            
+            Physics.Simulate(Time.fixedDeltaTime);
+            
+            footPlayerStates[(activationTick) % footPlayerStates.Length].position = transform.position;
+            footPlayerStates[(activationTick) % footPlayerStates.Length].rotation = transform.rotation;
+            
+            if (_cameraControl != null)
+            {
+                _cameraControl.transform.position = _cameraControl.target.position + _cameraControl.transform.rotation * _cameraControl.offset;
+            }
+            
+            activationTick++;
+        }
+        
+        // Возвращаем режим симуляции в норму и применяем конечную позицию
+        Physics.simulationMode = SimulationMode.FixedUpdate;
+    }
+
+    private void SimulatePlayerMovement(FootInputState footInputStates)
+    {
+        FootInputState inputState = footInputStates;
+            
+        Vector3 cameraForward = inputState.cameraRotation * Vector3.forward;
+        Vector3 cameraRight = inputState.cameraRotation * Vector3.right;
+
+        cameraForward.y = 0;
+        cameraRight.y = 0;
+        cameraForward.Normalize();
+        cameraRight.Normalize();
+
+        Vector3 moveDirection = cameraForward * inputState.verticalAxis + cameraRight * inputState.horizontalAxis;
+        moveDirection.Normalize();
+
+        float currentSpeed = inputState.sprintButtonDown ? sprintSpeed : walkSpeed;
+            
+        Vector3 targetVelocity = moveDirection * currentSpeed;
+        targetVelocity.y = _rb.linearVelocity.y; 
+
+        _rb.linearVelocity = targetVelocity;
+        
+    }
+
     private void HandleMovement()
     {
         // Получаем направление движения относительно камеры
-        Vector3 cameraForward = playerCamera.transform.forward;
-        Vector3 cameraRight = playerCamera.transform.right;
+        float yaw = playerCamera.transform.rotation.eulerAngles.y;
+        Quaternion yawRotation = Quaternion.Euler(0f, yaw, 0f);
+        
+        Vector3 cameraForward = yawRotation * Vector3.forward;
+        Vector3 cameraRight = yawRotation * Vector3.right;
 
         cameraForward.y = 0; // Игнорируем вертикальную составляющую камеры
         cameraRight.y = 0;
@@ -153,17 +228,21 @@ public class PlayerControllerRB : MonoBehaviour
         _rb.linearVelocity = Vector3.Lerp(_rb.linearVelocity, targetVelocity, Time.fixedDeltaTime * 10f); // Плавное изменение скорости
 
         // Вращение персонажа в направлении движения
-        if (moveDirection.magnitude > 0.1f) // Проверяем, есть ли движение, чтобы избежать дерганий при 0
+        if (moveDirection.magnitude > 0.1f)
         {
             Quaternion targetRotation = Quaternion.LookRotation(moveDirection);
-            _rb.rotation = Quaternion.Slerp(_rb.rotation, targetRotation, rotationSpeed * Time.fixedDeltaTime);
+            _rb.rotation = Quaternion.Slerp(
+                _rb.rotation,
+                targetRotation,
+                rotationSpeed * Time.fixedDeltaTime
+            );
         }
     }
 
     private void HandleJump()
     {
         if (JumpButtonController.buttonDown 
-            //&& jumpDownDelayTime <= 0f
+            && jumpDownDelayTime <= 0f
             && serverJumpDelayTime <= 0f 
             && isGrounded 
             && serverIsGrounded)

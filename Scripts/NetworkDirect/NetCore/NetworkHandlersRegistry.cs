@@ -7,16 +7,12 @@ using UnityEngine;
 
 namespace NetworkDirect
 {
-    public class NetworkHandlersRegistry
+    public class NetworkHandlersRegistry : MonoBehaviour
     {
-        private static Dictionary<IncomingPacketType, Action<IncomingPacketData>> packetHandlers;
-
-        /*
-         * CALL ONLY FROM UNITY MAIN THREAD!
-         *
-         * 
-         */
-        public static Dictionary<IncomingPacketType, Action<IncomingPacketData>> PacketHandlers
+        [SerializeField] private IncomingPacketType[] whiteList;
+        private static NetworkHandlersRegistry _instance;
+        private Dictionary<IncomingPacketType, Action<IncomingPacketData>> packetHandlers;
+        public Dictionary<IncomingPacketType, Action<IncomingPacketData>> PacketHandlers
         {
             get
             {
@@ -28,14 +24,34 @@ namespace NetworkDirect
             }  
         }
         
-        public static Action<IncomingPacketData> GetRegisteredPacketHandler(IncomingPacketType packetHandlerType)
+        public static NetworkHandlersRegistry Instance()
+        {
+            if (_instance == null)
+            {
+                _instance = FindFirstObjectByType<NetworkHandlersRegistry>();
+                //if instance still equals null - game scene not loaded or in critical error
+            } 
+            return _instance;
+        }
+
+        private void Start()
+        {
+            OnLoad();
+        }
+
+        private void OnEnable()
+        {
+            ResetStatics();
+            OnLoad();
+        }
+
+        public Action<IncomingPacketData> GetRegisteredPacketHandler(IncomingPacketType packetHandlerType)
         {
             PacketHandlers.TryGetValue(packetHandlerType, out Action<IncomingPacketData> handler);
             return handler;
         }
         
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics()
+        private void ResetStatics()
         {
             packetHandlers = null;
 
@@ -50,8 +66,7 @@ namespace NetworkDirect
             }
         }
         
-        [RuntimeInitializeOnLoadMethod]
-        public static void OnLoad()
+        private void OnLoad()
         {
             packetHandlers = new Dictionary<IncomingPacketType, Action<IncomingPacketData>>();
             
@@ -73,8 +88,17 @@ namespace NetworkDirect
                     }
 
                     if (handlerPrototype == null) return;
-                    
-                    packetHandlers.Add(handlerPrototype.Type, (handlerPrototype).OnHandle);
+                 
+                    bool entersToWhile = false;
+                    foreach (IncomingPacketType whiteType in whiteList)
+                    {
+                        if (whiteType == handlerPrototype.Type) entersToWhile = true;
+                    }
+
+                    if (entersToWhile)
+                        packetHandlers.Add(handlerPrototype.Type, (handlerPrototype).OnHandle);
+                    else
+                        handlerPrototype.enabled = false;
                 }
                 catch (Exception e)
                 {

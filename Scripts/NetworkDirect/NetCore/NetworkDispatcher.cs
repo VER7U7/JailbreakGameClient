@@ -72,14 +72,15 @@ namespace NetworkDirect
                     {
                         try
                         {
-                            if (NetworkHandlersRegistry.PacketHandlers.TryGetValue(parsedPayload.Type, out var handler))
+                            if (NetworkHandlersRegistry.Instance()
+                                .PacketHandlers.TryGetValue(parsedPayload.Type, out var handler))
                             {
                                 handler?.Invoke(parsedPayload);
                             }
                             else
                             {
-                                Debug.LogWarning(
-                                    $"[NetworkDispatcher] Нет обработчика для игрового пакета типа: {parsedPayload.Type}. Payload Data: {Encoding.UTF8.GetString(receivedNetworkPacket.Data)}");
+                                //Debug.LogWarning(
+                                //    $"[NetworkDispatcher] Нет обработчика для игрового пакета типа: {parsedPayload.Type}. Payload Data: {Encoding.UTF8.GetString(receivedNetworkPacket.Data)}");
                             }
                         }
                         catch (Exception e)
@@ -88,8 +89,8 @@ namespace NetworkDirect
                                 $"[NetworkDispatcher] Ошибка в обработчике игрового пакета типа {parsedPayload.Type}: {e.Message};");
                             Debug.LogException(e);
                         }
-
-                        parsedPayload.Dispose();
+                        //parsedPayload.Dispose();
+                        PacketFactory.Release(parsedPayload);
                     });
 
                     
