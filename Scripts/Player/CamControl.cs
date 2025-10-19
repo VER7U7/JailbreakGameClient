@@ -62,7 +62,7 @@ public class CamControl : MonoBehaviour
         target.GetComponent<GizmosDraw>().multiDraw = true;
     }
 
-    void Update()
+    public void Step()
     {
         var distance = Vector3.Distance(transform.position, target.position);
         if (Input.GetAxis("Mouse ScrollWheel") > 0 && distance > zoomMin) offsetBuff += zoom;

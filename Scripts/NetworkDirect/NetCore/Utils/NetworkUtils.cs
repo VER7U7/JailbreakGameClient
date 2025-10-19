@@ -3,11 +3,35 @@ using System.Buffers;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using Unity.Mathematics;
+using UnityEngine;
 
 namespace NetworkDirect
 {
     public class NetworkUtils
     {
+        
+        public static Vector3 Float3ToVector3(float3 arg)
+        {
+            return new Vector3(arg.x, arg.y, arg.z);
+        }
+
+        public static float3 Vector3ToFloat3(UnityEngine.Vector3 arg)
+        {
+            return new float3(arg.x, arg.y, arg.z);
+        }
+
+        public static Quaternion MathQuaternionToUnityQuaternion(quaternion arg)
+        {
+            return new Quaternion(arg.value.x, arg.value.y, arg.value.z, arg.value.w);
+        }
+
+        public static quaternion UnityQuaternionToMathQuaternion(UnityEngine.Quaternion arg)
+        {
+            return new quaternion(arg.x, arg.y, arg.z, arg.w);
+        }
+        
+        
         public static byte[] Vector3ToByteArray(UnityEngine.Vector3 vector)
         {
             byte[] bytes = new byte[sizeof(float) * 3];

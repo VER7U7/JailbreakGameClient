@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CustomUtils;
 using NetworkDirect.Directors;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace NetworkDirect.Handlers
@@ -10,8 +11,8 @@ namespace NetworkDirect.Handlers
     public struct FootInputState
     {
         public int tick;
-        public Vector3 cameraPosition;
-        public Quaternion cameraRotation;
+        public float3 cameraPosition;
+        public quaternion cameraRotation;
         public float cameraOffset;
         public float horizontalAxis, verticalAxis;
         public bool jumpButtonDown;
@@ -35,9 +36,9 @@ namespace NetworkDirect.Handlers
     public struct FootPlayerState
     {
         public int tick;
-        public Vector3 position;
-        public Quaternion rotation;
-        public Vector3 velocity;
+        public float3 position;
+        public quaternion rotation;
+        public float3 velocity;
         public bool isGrounded;
         public float jumpDelayTime;
 
@@ -130,11 +131,11 @@ namespace NetworkDirect.Handlers
 
                     FootPlayerState playerState = new FootPlayerState(
                         (int)ticksCounter,
-                        _playerController.transform.position,
-                        _playerController.transform.rotation,
-                        _playerController.GetRigidbody().linearVelocity,
-                        _playerController.isGrounded,
-                        _playerController.jumpDownDelayTime
+                        _playerController.GetTransform().Position,
+                        _playerController.GetTransform().Rotation,
+                        _playerController.GetLinearVelocity(),
+                        _playerController.GetPlayerComponent().isGrounded,
+                        _playerController.GetPlayerData().jumpDelay
                     );
 
                     footInputStates[ticksCounter % footInputStates.Length] = footInput;
@@ -148,6 +149,10 @@ namespace NetworkDirect.Handlers
                     );
                     _connectionManager.SendOutgoingPacket(outgoingPacket);
                 }
+                else
+                {
+                    ticksCounter = 0;
+                }
 
                 _lastTickTime += NetworkConstants.NS_PER_SERVER_TICK;
             }
@@ -159,17 +164,6 @@ namespace NetworkDirect.Handlers
                 _jumpButtonDown = true;
             if (SprintButtonController.buttonDown)
                 _sprintButtonDown = true;
-
-            /*
-
-            while (currentTime - _lastTickTime >= NetworkConstants.NS_PER_SERVER_TICK
-                   && _connectionManager.isRunning && _connectionManager.currentConnectionState == ConnectionState.Connected)
-            {
-
-
-
-
-            }*/
         }
 
 
@@ -234,7 +228,7 @@ namespace NetworkDirect.Handlers
             {
                 Debug.Log(lastReceivedTick + " " + ticksCounter);
                 Debug.Log($"Position: {position}; Rotation: {rotation.eulerAngles}; Velocity: {velocity};");
-                Debug.Log($"Position: {playerStateByTick.position}; Rotation: {playerStateByTick.rotation.eulerAngles}; Velocity: {playerStateByTick.velocity};");
+                Debug.Log($"Position: {playerStateByTick.position}; Rotation: {math.Euler(playerStateByTick.rotation)}; Velocity: {playerStateByTick.velocity};");
                 Debug.Log("Reconciliation!");
                 _playerController.Reconciliate(lastReceivedTick,
                     (int)ticksCounter,
