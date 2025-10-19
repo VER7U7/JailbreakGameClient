@@ -10,24 +10,17 @@ using UnityEngine.Rendering;
 using UnityEngine.UI;
 using UnityEngine.UIElements;
 using CustomUtils;
-using NetworkDirect;
 using NetworkDirect.Handlers;
-using Player.ECS.Component;
-using Player.ECS.System;
-using Unity.Collections;
-using Unity.Entities;
-using Unity.Mathematics;
-using Unity.Physics;
-using Unity.Physics.Systems;
-using Unity.Transforms;
 using UnityEngine.Serialization;
 
 public class PlayerControllerRB : MonoBehaviour
 {
     [Header("Components")]
+    private Rigidbody _rb;
     private Animator _animator;
+    // Предполагается, что FixedJoystick - это ваш скрипт для джойстика
     public FixedJoystick joystick; 
-    public GameObject playerCamera; 
+    public GameObject playerCamera; // Изменено с 'camera' на 'playerCamera' для ясности
     private CamControl _cameraControl;
     // public AnimPool animPool; // Если AnimPool все еще нужен, раскомментируйте и настройте
 
@@ -37,17 +30,20 @@ public class PlayerControllerRB : MonoBehaviour
     [SerializeField] private float sprintSpeed = 8.0f;
     [SerializeField] private float jumpForce = 300f;
     [SerializeField] private float rotationSpeed = 10.0f;
-    [SerializeField] private float groundCheckDistance = 1.1f; 
+    [SerializeField] private float groundCheckDistance = 1.1f; // Расстояние для проверки земли
+    public LayerMask groundLayer; // Слой, который считается землей
 
     [Header("Input Values")]
+#if UNITY_ANDROID
     public float serverJumpDelayTime;
-    public bool jumpPressed = false;
-    public bool sprintDown = false;
+    public float jumpDownDelayTime;
+    public float sprintDownTime;
+#endif
     public float _horizontalInput;
     public float _verticalInput;
 
     [Header("Animation")]
-    // public int currentAnimID = 0; 
+    // public int currentAnimID = 0; // Если AnimPool все еще нужен, раскомментируйте
     
     [Header("Player State")]
     [FormerlySerializedAs("_isGrounded")] 
@@ -55,19 +51,15 @@ public class PlayerControllerRB : MonoBehaviour
     public bool serverIsGrounded;
     [FormerlySerializedAs("_notGroundedTime")]
     public float notGroundedTime;
-    
-    //[ECS]
-    private Entity _playerEntity;
-    private EntityManager _entityManager;
-    
-    private World defaultWorld;
-    
+
     private void Awake()
     {
+        _rb = GetComponent<Rigidbody>();
         _animator = GetComponentInChildren<Animator>();
         _cameraControl = playerCamera.GetComponent<CamControl>();
-        
-        _entityManager = World.DefaultGameObjectInjectionWorld.EntityManager;
+
+        // Замораживаем вращение Rigidbody, чтобы избежать нежелательного вращения из-за физики
+        _rb.freezeRotation = true; 
     }
 
     private void Start()
@@ -75,48 +67,23 @@ public class PlayerControllerRB : MonoBehaviour
         // if (animPool != null && currentAnimID > 0)
         //     animPool.SetAnimationPack(_animator, currentAnimID - 1);
         Time.fixedDeltaTime = 1f / 64;
-        
-        defaultWorld = World.DefaultGameObjectInjectionWorld;
     }
 
     private void Update()
     {
-        if (_playerEntity == Entity.Null)
-        {
-            using var query = _entityManager.CreateEntityQuery(typeof(PlayerInputComponent));
-            NativeArray<Entity> findEntities = query.ToEntityArray(Allocator.Temp);
-            if (findEntities.Length > 0)
-            {
-                _playerEntity = findEntities[0];
-                Debug.Log("Player entity found.");
-            }
-        }
-        
         HandleInput();
         UpdateAnimationParameters();
     }
 
-    private void LateUpdate()
-    {
-        UpdateVisualPosition();
-    }
-
-    private void OnDrawGizmos()
-    {
-        Gizmos.color = Color.red;
-        Gizmos.DrawLine(transform.position, transform.position + new Vector3(0,(1f + 0.1f) * -1,0));
-    }
-
     private void FixedUpdate()
     {
-        /*CheckGroundStatus();
-        HandleJump();*/
+        CheckGroundStatus();
+        HandleMovement();
+        HandleJump();
     }
 
     private void HandleInput()
     {
-        if (_playerEntity == Entity.Null) return;
-        
 #if UNITY_STANDALONE
         _horizontalInput = Input.GetAxis("Horizontal");
         _verticalInput = Input.GetAxis("Vertical");
@@ -131,7 +98,23 @@ public class PlayerControllerRB : MonoBehaviour
         }
 
         sprintInputDown = Input.GetKey(KeyCode.LeftShift);
+#endif
+
+#if UNITY_ANDROID
         
+        if (SprintButtonController.buttonDown)
+            sprintDownTime += Time.deltaTime;
+        else
+            sprintDownTime = 0;
+
+        if (jumpDownDelayTime > 0)
+            jumpDownDelayTime -= Time.deltaTime;
+        
+        if (joystick != null)
+        {
+            _horizontalInput = joystick.Horizontal;
+            _verticalInput = joystick.Vertical;
+        }
         
         /*_horizontalInput = Input.GetAxis("Horizontal");
         _verticalInput = Input.GetAxis("Vertical");
@@ -143,117 +126,58 @@ public class PlayerControllerRB : MonoBehaviour
 
         if (jumpDownDelayTime > 0)
             jumpDownDelayTime -= Time.deltaTime;*/
-#endif
 
-#if UNITY_ANDROID //|| UNITY_IOS
-        
-        if (SprintButtonController.buttonDown)
-            sprintDown = true;
-        else
-            sprintDown = false;
-        
-        PlayerInputComponent inputComponent = _entityManager.GetComponentData<PlayerInputComponent>(_playerEntity);
-        jumpPressed = inputComponent.jumpPressed;
-
-        if (JumpButtonController.buttonDown)
-            jumpPressed = true;
-        
-        if (joystick != null)
-        {
-            _horizontalInput = joystick.Horizontal;
-            _verticalInput = joystick.Vertical;
-        }
-        
-        float3 cameraPosition = playerCamera.transform.position;
-        quaternion cameraRotation = playerCamera.transform.rotation;
-
-        _entityManager.SetComponentData(_playerEntity, new PlayerInputComponent()
-        {
-            cameraPosition = cameraPosition,
-            cameraRotation = cameraRotation,
-            direction = new float2(_horizontalInput, _verticalInput),
-            jumpPressed = jumpPressed,
-            sprintPressed = sprintDown,
-        });
 #endif
     }
 
-    IEnumerator ReconciliationResultCopy(int activationTick, int currentTick, PlayerRollbackSystem rollbackSystem, FootInputState[] footInputStates, FootPlayerState[] footPlayerStates)
+    private void CheckGroundStatus()
     {
-        while (!rollbackSystem.IsSyncReady.Value)
-            yield return null;
-        
-        
-        for (int i = activationTick; i <= currentTick; i++)
+        // Используем Raycast для более точной проверки земли
+        isGrounded = Physics.Raycast(transform.position + Vector3.up * 0.1f, Vector3.down, groundCheckDistance + 0.1f, groundLayer);
+
+        if (!isGrounded)
         {
-            FootPlayerState playerState = rollbackSystem.playerHistory[i];
-            FootInputState inputState = rollbackSystem.inputHistory[i];
-                
-            rollbackSystem.inputHistory[i] = footInputStates[i];
-            rollbackSystem.playerHistory[i] = footPlayerStates[i];
-                
-            footInputStates[i] = inputState;
-            footPlayerStates[i] = playerState;
+            notGroundedTime += Time.fixedDeltaTime;
         }
+        else
+        {
+            notGroundedTime = 0f;
+        }
+        _animator.SetBool("jumpState", notGroundedTime > 0.15f);
     }
-    
+
     public void Reconciliate(int activationTick, int currentTick, ref FootInputState[] footInputStates, ref FootPlayerState[] footPlayerStates
             ,Vector3 serverPosition, Vector3 serverVelocity, Quaternion serverRotation)
     {
-        var playerRollbackSystem = World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<PlayerRollbackSystem>();
+        transform.position = serverPosition;
+        _rb.linearVelocity = serverVelocity;
 
-        if (playerRollbackSystem.IsSyncReady.Value)
+        Physics.simulationMode = SimulationMode.Script;
+        
+
+        while (activationTick <= currentTick)
         {
-            for (int i = activationTick; i <= currentTick; i++)
+            FootInputState inputState = footInputStates[(activationTick) % footInputStates.Length];
+        
+            SimulatePlayerMovement(inputState);
+            
+            Physics.Simulate(Time.fixedDeltaTime);
+            
+            footPlayerStates[(activationTick) % footPlayerStates.Length].position = transform.position;
+            footPlayerStates[(activationTick) % footPlayerStates.Length].rotation = transform.rotation;
+            
+            if (_cameraControl != null)
             {
-                FootPlayerState playerState = playerRollbackSystem.playerHistory[i];
-                FootInputState inputState = playerRollbackSystem.inputHistory[i];
-                
-                playerRollbackSystem.inputHistory[i] = footInputStates[i];
-                playerRollbackSystem.playerHistory[i] = footPlayerStates[i];
-                
-                footInputStates[i] = inputState;
-                footPlayerStates[i] = playerState;
+                _cameraControl.transform.position = _cameraControl.target.position + _cameraControl.transform.rotation * _cameraControl.offset;
             }
-
-            playerRollbackSystem.IsSyncReady.Value = false;
-
-            PlayerRollbackComponent rollback = new PlayerRollbackComponent()
-            {
-                activationTick = activationTick,
-                currentTick = currentTick,
-                serverPosition = serverPosition,
-                serverVelocity = serverVelocity,
-                serverRotation = serverRotation
-            };
             
-            
-            if (_entityManager.HasComponent<PlayerRollbackComponent>(_playerEntity))
-                _entityManager.SetComponentData(_playerEntity, rollback);
-            else
-                _entityManager.AddComponentData(_playerEntity, rollback);
-
-            StartCoroutine(ReconciliationResultCopy(activationTick, currentTick, playerRollbackSystem, footInputStates, footPlayerStates));
+            activationTick++;
         }
         
+        // Возвращаем режим симуляции в норму и применяем конечную позицию
+        Physics.simulationMode = SimulationMode.FixedUpdate;
     }
 
-    public LocalTransform GetTransform()
-    {
-        return _entityManager.GetComponentData<LocalTransform>(_playerEntity);
-    }
-
-    public PlayerInputComponent GetPlayerInputComponent()
-    {
-        return _entityManager.GetComponentData<PlayerInputComponent>(_playerEntity);
-    }
-    
-    public PlayerComponent GetPlayerComponent()
-    {
-        return _entityManager.GetComponentData<PlayerComponent>(_playerEntity);
-    }
-
-    /*
     private void SimulatePlayerMovement(FootInputState footInputStates)
     {
         FootInputState inputState = footInputStates;
@@ -276,45 +200,62 @@ public class PlayerControllerRB : MonoBehaviour
 
         _rb.linearVelocity = targetVelocity;
         
-    }*/
-
-    private void UpdateVisualPosition()
-    {
-        if (_playerEntity == Entity.Null) return;
-        
-        var localToWorld = _entityManager.GetComponentData<LocalToWorld>(_playerEntity);
-        transform.position = localToWorld.Position;
-        transform.rotation = localToWorld.Rotation;
-
-        _cameraControl.Step();
     }
 
-    public float3 GetLinearVelocity()
+    private void HandleMovement()
     {
-        if (_playerEntity == Entity.Null) return 0;
+        // Получаем направление движения относительно камеры
+        float yaw = playerCamera.transform.rotation.eulerAngles.y;
+        Quaternion yawRotation = Quaternion.Euler(0f, yaw, 0f);
         
-        PhysicsVelocity velocity = _entityManager.GetComponentData<PhysicsVelocity>(_playerEntity);
-        return velocity.Linear;
+        Vector3 cameraForward = yawRotation * Vector3.forward;
+        Vector3 cameraRight = yawRotation * Vector3.right;
+
+        cameraForward.y = 0; // Игнорируем вертикальную составляющую камеры
+        cameraRight.y = 0;
+        cameraForward.Normalize();
+        cameraRight.Normalize();
+
+        Vector3 moveDirection = cameraForward * _verticalInput + cameraRight * _horizontalInput;
+        moveDirection.Normalize(); // Нормализуем, чтобы диагональное движение не было быстрее
+
+        float currentSpeed = sprintDownTime != 0 ? sprintSpeed : walkSpeed;
+        
+        // Применяем силу к Rigidbody для движения
+        Vector3 targetVelocity = moveDirection * currentSpeed;
+        targetVelocity.y = _rb.linearVelocity.y; // Сохраняем вертикальную скорость (гравитацию, прыжок)
+
+        _rb.linearVelocity = Vector3.Lerp(_rb.linearVelocity, targetVelocity, Time.fixedDeltaTime * 10f); // Плавное изменение скорости
+
+        // Вращение персонажа в направлении движения
+        if (moveDirection.magnitude > 0.1f)
+        {
+            Quaternion targetRotation = Quaternion.LookRotation(moveDirection);
+            _rb.rotation = Quaternion.Slerp(
+                _rb.rotation,
+                targetRotation,
+                rotationSpeed * Time.fixedDeltaTime
+            );
+        }
     }
 
-    public PlayerComponent GetPlayerData()
+    private void HandleJump()
     {
-        if (_playerEntity == Entity.Null) return new PlayerComponent();
-        
-        PlayerComponent inputComponent = _entityManager.GetComponentData<PlayerComponent>(_playerEntity);
-        return inputComponent;
+        if (JumpButtonController.buttonDown 
+            && jumpDownDelayTime <= 0f
+            && serverJumpDelayTime <= 0f 
+            && isGrounded 
+            && serverIsGrounded)
+        {
+            _rb.AddForce(Vector3.up * jumpForce, ForceMode.Impulse);
+            jumpDownDelayTime = jumpDownDelay; // Сбрасываем флаг прыжка
+        }
     }
 
     private void UpdateAnimationParameters()
     {
-        if (_playerEntity == Entity.Null) return;
-        
-        PhysicsVelocity velocity = _entityManager.GetComponentData<PhysicsVelocity>(_playerEntity);
-        PlayerComponent playerData = _entityManager.GetComponentData<PlayerComponent>(_playerEntity);
-        
-        _animator.SetBool("jumpState", playerData.notGroundedTime > 0.05f);
-        
-        Vector3 flatVelocity = new Vector3(velocity.Linear.x, 0, velocity.Linear.z);
+        // Скорость для анимации
+        Vector3 flatVelocity = new Vector3(_rb.linearVelocity.x, 0, _rb.linearVelocity.z);
         float currentMagnitude = flatVelocity.magnitude;
 
         // Нормализуем ввод для анимации, чтобы получить значения от -1 до 1
@@ -330,7 +271,7 @@ public class PlayerControllerRB : MonoBehaviour
         }
         
         // Корректировка скорости анимации при спринте
-        if (sprintDown)
+        if (sprintDownTime != 0)
         {
             animX *= 2f;
             animY *= 2f;
@@ -352,7 +293,7 @@ public class PlayerControllerRB : MonoBehaviour
         float cameraVerticalAngle = Vector3.Angle(Vector3.up, cameraForward);
         _animator.SetFloat("bodyZ", Mathf.InverseLerp(0, 170, cameraVerticalAngle));
 
-        _animator.SetFloat("bodyY", Mathf.Lerp(_animator.GetFloat("bodyY"), (sprintDown ? 2f : 1f) * (currentMagnitude < 0.15f ? 0 : 1), Time.deltaTime * 10f));
+        _animator.SetFloat("bodyY", Mathf.Lerp(_animator.GetFloat("bodyY"), (sprintDownTime != 0 ? 2f : 1f) * (currentMagnitude < 0.15f ? 0 : 1), Time.deltaTime * 10f));
     }
 
     // Вспомогательная функция для нормализации угла
@@ -390,5 +331,13 @@ public class PlayerControllerRB : MonoBehaviour
         GetComponentInChildren<SkinnedMeshRenderer>().enabled = true;
         // _rb.isKinematic = false; // Включаем физику обратно
         // GetComponent<Collider>().enabled = true; // Включаем коллайдер
+    }
+
+#if UNITY_ANDROID
+#endif
+
+    public Rigidbody GetRigidbody()
+    {
+        return _rb;
     }
 }
