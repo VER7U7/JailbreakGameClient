@@ -1,4 +1,4 @@
-\# 🎮 Jailbreak — Game Client
+# 🎮 Jailbreak — Game Client
 
 
 
@@ -6,23 +6,23 @@
 
 
 
-!\[C%23](https://img.shields.io/badge/C%23-.NET-blue)
+![C%23](https://img.shields.io/badge/C%23-.NET-blue)
 
-!\[Unity](https://img.shields.io/badge/Unity-6.2-black?style=flat-square\&logo=unity)
+![Unity](https://img.shields.io/badge/Unity-6.2-black?style=flat-square&logo=unity)
 
-!\[JailbreakGameServer](https://img.shields.io/badge/JailbreakGameServer-0.0.1-black?style=flat-square)
+![JailbreakGameServer](https://img.shields.io/badge/JailbreakGameServer-0.0.1-black?style=flat-square)
 
-!\[License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
+![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 
-!\[Status](https://img.shields.io/badge/status-in%20development-yellow?style=flat-square)
-
-
-
-\---
+![Status](https://img.shields.io/badge/status-in%20development-yellow?style=flat-square)
 
 
 
-\## 🧠 Architecture Overview
+---
+
+
+
+## 🧠 Architecture Overview
 
 
 
@@ -36,51 +36,51 @@
 
 Runtime demonstration:
 
-> \[Runtime](https://youtu.be/OO3shuYUTvg)
+> [Runtime](https://youtu.be/OO3shuYUTvg)
 
 
 
-\---
+---
 
 
 
-\## ✨ Features
+## ✨ Features
 
 
 
-\- 🔄 Tick-based game loop with deterministic state sync
+- 🔄 Tick-based game loop with deterministic state sync
 
-\- 👥 Multi-session / multi-room support
+- 👥 Multi-session / multi-room support
 
-\- 📊 Built-in metrics and logging
-
-
-
-\---
+- 📊 Built-in metrics and logging
 
 
 
-\## 📦 Requirements
+---
 
 
 
-\### Unity 
-
-\- Unity \*\*6.2\*\* (headless build)
-
-\- Platform: Android / Windows
+## 📦 Requirements
 
 
 
-\---
+### Unity 
+
+- Unity **6.2** (headless build)
+
+- Platform: Android / Windows
 
 
 
-\## 🚀 Getting Started
+---
 
 
 
-\### 1. Clone the repository
+## 🚀 Getting Started
+
+
+
+### 1. Clone the repository
 
 
 
@@ -94,19 +94,19 @@ cd JailbreakGameClient
 
 
 
-\### 2. Open Unity 
+### 2. Open Unity 
 
 
 
 ```bash
 
-\# Open the /JailbreakGameClient folder in Unity Editor
+# Open the /JailbreakGameClient folder in Unity Editor
 
 ```
 
 
 
-\### 4. Run
+### 4. Run
 
 ```
 
@@ -116,11 +116,11 @@ Server and client parts need to be started manually.
 
 
 
-\---
+---
 
 
 
-\## ⚙️ Configuration
+## ⚙️ Configuration
 
 
 
@@ -134,9 +134,9 @@ client:
 
 &#x20; port: 5000
 
-&#x20; server\_ip: 127.0.0.1
+&#x20; server_ip: 127.0.0.1
 
-&#x20; tick\_rate: 64 
+&#x20; tick_rate: 64 
 
 
 
@@ -148,11 +148,11 @@ logging:
 
 
 
-\---
+---
 
 
 
-\## 📡 Client Integration
+## 📡 Client Integration
 
 
 
@@ -160,43 +160,43 @@ The client (Unity game) connects to the Java server via `host:5000` (Can be chan
 
 
 
-\---
+---
 
 
 
-\## 🛣️ Roadmap
+## 🛣️ Roadmap
 
 
 
-\- \[+] Project archived
+- [+] Project archived
 
 
 
-\---
+---
 
 
 
-\## 🤝 Contributing
+## 🤝 Contributing
 
 
 
-1\. Project has been archived. Commits wont be accepted.
+1. Project has been archived. Commits wont be accepted.
 
 
 
-\---
+---
 
 
 
-\## 📄 License
+## 📄 License
 
 
 
-This project is licensed under the \*\*MIT License\*\*.
+This project is licensed under the **MIT License**.
 
 
 
-See the \[LICENSE](LICENSE) file for details.
+See the [LICENSE](LICENSE) file for details.
 
-\---
+---
 
